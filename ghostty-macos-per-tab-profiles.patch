@@ -10,12 +10,26 @@ index d559e547a..6b78b0341 100644
          setupMenuImages()
  
          // Setup signal handlers
+diff --git a/macos/Sources/Features/Terminal/TerminalController.swift b/macos/Sources/Features/Terminal/TerminalController.swift
+index d8e601174..d4bf5e6b4 100644
+--- a/macos/Sources/Features/Terminal/TerminalController.swift
++++ b/macos/Sources/Features/Terminal/TerminalController.swift
+@@ -6,6 +6,9 @@ import GhosttyKit
+ 
+ /// A classic, tabbed terminal experience.
+ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Controller {
++    /// Last successfully applied profile for this tab; not persisted across restarts.
++    var selectedProfileURL: URL?
++
+     override var windowNibName: NSNib.Name? {
+         let defaultValue = "Terminal"
+ 
 diff --git a/macos/Sources/App/AppDelegate+Profiles.swift b/macos/Sources/App/AppDelegate+Profiles.swift
 new file mode 100644
-index 000000000..4723dc679
+index 000000000..7b928ad6d
 --- /dev/null
 +++ b/macos/Sources/App/AppDelegate+Profiles.swift
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,95 @@
 +import AppKit
 +import GhosttyKit
 +
@@ -63,6 +77,7 @@ index 000000000..4723dc679
 +                keyEquivalent: "")
 +            item.target = self
 +            item.representedObject = url
++            item.state = controller?.selectedProfileURL == url ? .on : .off
 +            item.isEnabled = controller?.surfaceTree.isEmpty == false
 +        }
 +    }
@@ -107,6 +122,7 @@ index 000000000..4723dc679
 +                ghostty_surface_update_config(surface, rawConfig)
 +            }
 +        }
++        controller.selectedProfileURL = url
 +    }
 +}
 diff --git a/macos/Tests/ProfileDiscoveryTests.swift b/macos/Tests/ProfileDiscoveryTests.swift
