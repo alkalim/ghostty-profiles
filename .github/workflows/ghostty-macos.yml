@@ -1,0 +1,76 @@
+name: Ghostty 1.4.0 with profiles
+
+on:
+  push:
+    branches: [build-1.4.0]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      GHOSTTY_REV: 83fb95624b0439ee660c2679b43b38c8b63769cd
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Apply profiles to Ghostty v1.4.0
+        run: |
+          git clone --depth 1 --branch v1.4.0 https://github.com/ghostty-org/ghostty.git ghostty
+          cd ghostty
+          test "$(git rev-parse HEAD)" = "$GHOSTTY_REV"
+          git apply --index ../ghostty-macos-per-tab-profiles.patch
+          git diff --cached --check
+
+      - name: Prepare build tools
+        run: |
+          xcodebuild -version
+          xcrun -sdk macosx metal -v || xcodebuild -downloadComponent MetalToolchain
+          brew install gettext nushell pandoc
+          echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://ziglang.org/download/0.17.0/zig-aarch64-macos-0.17.0.tar.xz -o zig.tar.xz
+          echo 'b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a  zig.tar.xz' | shasum -a 256 -c -
+          tar -xf zig.tar.xz
+          echo "$RUNNER_TEMP/zig-aarch64-macos-0.17.0" >> "$GITHUB_PATH"
+
+      - name: Build universal GhosttyKit
+        working-directory: ghostty
+        run: |
+          zig build -Doptimize=ReleaseFast -Demit-macos-app=false -Dversion-string=1.4.0+profiles -Demit-docs=true
+
+      - name: Run macOS unit tests
+        working-directory: ghostty
+        run: |
+          set -o pipefail
+          macos/build.nu --action test | tee "$RUNNER_TEMP/tests.log"
+          grep -F 'ProfileDiscoveryTests' "$RUNNER_TEMP/tests.log"
+
+      - name: Build and verify Ghostty.app
+        working-directory: ghostty
+        run: |
+          # Set bundle metadata before Xcode signs the ReleaseLocal app.
+          sed -i '' 's/MARKETING_VERSION = 0.1;/MARKETING_VERSION = 1.4.0;/g' macos/Ghostty.xcodeproj/project.pbxproj
+          /usr/libexec/PlistBuddy -c "Set :GhosttyCommit $GHOSTTY_REV" macos/Ghostty-Info.plist
+          macos/build.nu --configuration ReleaseLocal
+          app=macos/build/ReleaseLocal/Ghostty.app
+          codesign --verify --deep --strict --verbose "$app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/ghostty"
+          "$app/Contents/MacOS/ghostty" +version
+          ditto -c -k --sequesterRsrc --keepParent "$app" Ghostty-1.4.0-profiles.zip
+          shasum -a 256 Ghostty-1.4.0-profiles.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Ghostty-1.4.0-profiles
+          path: |
+            ghostty/Ghostty-1.4.0-profiles.zip
+            ghostty/SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error
