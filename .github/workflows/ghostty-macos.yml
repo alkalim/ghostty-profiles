@@ -60,7 +60,7 @@ jobs:
           macos/build.nu --configuration ReleaseLocal
           app=macos/build/ReleaseLocal/Ghostty.app
           codesign --verify --deep --strict --verbose "$app"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/ghostty"
+          lipo "$app/Contents/MacOS/ghostty" -verify_arch arm64 x86_64
           "$app/Contents/MacOS/ghostty" +version
           ditto -c -k --sequesterRsrc --keepParent "$app" Ghostty-1.4.0-profiles.zip
           shasum -a 256 Ghostty-1.4.0-profiles.zip > SHA256SUMS
